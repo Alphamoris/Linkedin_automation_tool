@@ -1,0 +1,29 @@
+# Data directory
+/data/
+
+# Environment files
+.env
+
+# Config with secrets
+config.yaml
+
+# Binary
+/linkedin-automation
+/linkedin-automation.exe
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Test coverage
+coverage.out
+coverage.html
+
+# Logs
+*.log

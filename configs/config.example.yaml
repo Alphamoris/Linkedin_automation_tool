@@ -1,0 +1,75 @@
+linkedin:
+  email: ""
+  password: ""
+  connection_note: "Hi {{firstName}}, I came across your profile and would love to connect. Looking forward to exchanging ideas!"
+  follow_up_template: "Hi {{firstName}}, thanks for connecting! I noticed you work at {{company}}. Would love to learn more about your work."
+  note_template: ""
+
+browser:
+  headless: false
+  user_data_dir: "./data/browser"
+  proxy: ""
+  user_agent: ""
+  screen_width: 1920
+  screen_height: 1080
+  slow_motion_ms: 50
+  timeout_seconds: 30
+  disable_webrtc: true
+  chrome_path: ""
+  debug_mode: false
+
+limits:
+  connections_per_day: 25
+  connections_per_hour: 5
+  messages_per_day: 50
+  messages_per_hour: 10
+  profile_views_per_day: 100
+  searches_per_day: 30
+  max_daily_actions: 200
+
+timing:
+  min_action_delay_ms: 2000
+  max_action_delay_ms: 5000
+  min_typing_delay_ms: 50
+  max_typing_delay_ms: 150
+  min_scroll_delay_ms: 100
+  max_scroll_delay_ms: 300
+  page_load_wait_ms: 3000
+  thinking_pause_chance: 0.1
+  typo_chance: 0.02
+  mouse_overshoot_factor: 0.15
+
+captcha:
+  mode: "manual"
+  api_key: ""
+  service_url: ""
+  timeout_seconds: 300
+
+storage:
+  database_path: "./data/linkedin.db"
+  encryption_key: "change-this-to-a-32-char-secret"
+  cookies_path: "./data/cookies.enc"
+  backup_enabled: true
+  backup_interval_hours: 24
+
+scheduler:
+  enabled: true
+  timezone: "America/New_York"
+  work_start_hour: 9
+  work_end_hour: 18
+  work_days: [1, 2, 3, 4, 5]
+  ramp_up_weeks: 2
+  ramp_up_start_ratio: 0.3
+  cooldown_min_hours: 1
+  cooldown_max_hours: 4
+
+telemetry:
+  enabled: true
+  metrics_path: "./data/metrics"
+  flush_interval_seconds: 60
+  retention_days: 30
+
+telemetry:
+  enabled: true
+  metrics_file: "./data/metrics.json"
+  flush_interval: 300
