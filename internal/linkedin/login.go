@@ -184,7 +184,7 @@ func (l *LoginController) clickWithHumanization(page *rod.Page, el *rod.Element)
 }
 
 func (l *LoginController) waitForLoginResult(ctx context.Context, page *rod.Page) error {
-	timeout := time.After(120 * time.Second) // Extended timeout for checkpoint resolution
+	timeout := time.After(120 * time.Second)  // Extended timeout for checkpoint resolution
 	ticker := time.NewTicker(2 * time.Second) // Check every 2 seconds
 	defer ticker.Stop()
 

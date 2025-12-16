@@ -254,14 +254,18 @@ func initApp() (*App, error) {
 	analyzer := detector.NewAnalyzerWithConfig()
 	responder := detector.NewResponseHandler(repo)
 
-	tzSched, err := scheduler.NewTimezoneScheduler(
-		cfg.Scheduler.Timezone,
-		cfg.Scheduler.WorkStartHour,
-		cfg.Scheduler.WorkEndHour,
-		cfg.Scheduler.WorkDays,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("init timezone scheduler: %w", err)
+	var tzSched *scheduler.TimezoneScheduler
+	if cfg.Scheduler.Enabled {
+		var err error
+		tzSched, err = scheduler.NewTimezoneScheduler(
+			cfg.Scheduler.Timezone,
+			cfg.Scheduler.WorkStartHour,
+			cfg.Scheduler.WorkEndHour,
+			cfg.Scheduler.WorkDays,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("init timezone scheduler: %w", err)
+		}
 	}
 	velocity := scheduler.NewVelocityController(repo, cfg.Scheduler.RampUpWeeks, cfg.Scheduler.RampUpStartRatio)
 	velocity.SetLimit("connect", cfg.Limits.ConnectionsPerDay)
@@ -391,12 +395,27 @@ func (a *App) RunWorkflow(ctx context.Context, searchQuery string, maxResults in
 		return fmt.Errorf("search: %w", err)
 	}
 
-	a.logger.Info().Int("found", len(results)).Msg("search completed")
+	// Count connectable profiles
+	connectable := 0
+	for _, r := range results {
+		if r.Connectable {
+			connectable++
+		}
+	}
+	a.logger.Info().Int("found", len(results)).Int("connectable", connectable).Msg("search completed")
 
 	processed := 0
-	for _, result := range results {
+	for i, result := range results {
+		a.logger.Debug().Int("index", i).Str("name", result.Name).Str("url", result.ProfileURL).Bool("connectable", result.Connectable).Msg("processing result")
+
 		if processed >= maxResults {
 			break
+		}
+
+		// Skip non-connectable profiles
+		if !result.Connectable {
+			a.logger.Debug().Str("url", result.ProfileURL).Msg("skipping non-connectable profile")
+			continue
 		}
 
 		select {
@@ -406,12 +425,14 @@ func (a *App) RunWorkflow(ctx context.Context, searchQuery string, maxResults in
 		}
 
 		canPerform, reason := a.controller.CanPerformAction("connect")
+		a.logger.Debug().Bool("canPerform", canPerform).Str("reason", reason).Msg("checked if can perform")
 		if !canPerform {
 			a.logger.Info().Str("reason", reason).Msg("cannot perform action, stopping")
 			break
 		}
 
 		delay := a.controller.GetRecommendedWait("connect")
+		a.logger.Debug().Dur("delay", delay).Msg("waiting before action")
 		time.Sleep(delay)
 
 		note := noteTemplate
@@ -522,7 +543,17 @@ func (a *App) ShowStatus() error {
 		return fmt.Errorf("get stats: %w", err)
 	}
 
+	total, pending, connected, err := a.repo.CountProfiles()
+	if err != nil {
+		return fmt.Errorf("count profiles: %w", err)
+	}
+
 	fmt.Println("\n=== LinkedIn Automation Status ===")
+	fmt.Println()
+	fmt.Printf("Database:\n")
+	fmt.Printf("  Total Profiles:     %d\n", total)
+	fmt.Printf("  Pending Requests:   %d\n", pending)
+	fmt.Printf("  Connected:          %d\n", connected)
 	fmt.Println()
 	fmt.Printf("Today's Activity:\n")
 	fmt.Printf("  Connections Sent: %d / %d\n", stats.ConnectionsSent, a.cfg.Limits.ConnectionsPerDay)
@@ -590,8 +621,8 @@ func (a *App) ManualLogin(ctx context.Context) error {
 			url := info.URL
 
 			// Check if on feed or other logged-in pages
-			if strings.Contains(url, "/feed") || strings.Contains(url, "/mynetwork") || 
-			   strings.Contains(url, "/messaging") || strings.Contains(url, "/in/") {
+			if strings.Contains(url, "/feed") || strings.Contains(url, "/mynetwork") ||
+				strings.Contains(url, "/messaging") || strings.Contains(url, "/in/") {
 				fmt.Println("\n✓ Login detected! Saving session...")
 				if err := sessionMgr.SaveSession(""); err != nil {
 					fmt.Printf("Warning: Could not save session: %v\n", err)

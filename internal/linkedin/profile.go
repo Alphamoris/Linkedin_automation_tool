@@ -74,9 +74,11 @@ func (p *ProfileController) Visit(ctx context.Context, page *rod.Page, profileUR
 	}
 
 	page.WaitLoad()
+	p.logger.Debug().Msg("page loaded, waiting for content")
 	p.timing.WaitBetween(2000, 4000)
 
 	if signal, err := p.analyzer.AnalyzePage(); err == nil && signal != nil {
+		p.logger.Debug().Str("signal", string(signal.Type)).Msg("detected signal on page")
 		switch signal.Type {
 		case detector.SignalActionBlocked:
 			return nil, ErrProfileBlocked
@@ -85,12 +87,16 @@ func (p *ProfileController) Visit(ctx context.Context, page *rod.Page, profileUR
 		}
 	}
 
+	p.logger.Debug().Msg("simulating profile viewing")
 	p.simulateProfileViewing(page)
 
+	p.logger.Debug().Msg("extracting profile data")
 	data, err := p.extractProfileData(page)
 	if err != nil {
+		p.logger.Error().Err(err).Msg("failed to extract profile data")
 		return nil, err
 	}
+	p.logger.Debug().Str("name", data.Name).Str("headline", data.Headline).Msg("extracted profile data")
 
 	data.URL = profileURL
 	data.Connected = p.isConnected(page)
@@ -116,7 +122,18 @@ func (p *ProfileController) extractProfileData(page *rod.Page) (*ProfileData, er
 
 	data.Name = p.extractText(page, S.ProfileName())
 	if data.Name == "" {
-		return nil, ErrProfileNotFound
+		// Try to get name from page title as fallback
+		info, err := page.Info()
+		if err == nil && info.Title != "" {
+			parts := strings.Split(info.Title, " | ")
+			if len(parts) > 0 && parts[0] != "" && parts[0] != "LinkedIn" {
+				data.Name = strings.TrimSpace(parts[0])
+			}
+		}
+	}
+	if data.Name == "" {
+		p.logger.Warn().Msg("Could not extract profile name, continuing anyway")
+		data.Name = "Unknown"
 	}
 
 	data.Headline = p.extractText(page, S.ProfileHeadline())

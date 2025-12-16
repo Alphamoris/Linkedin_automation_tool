@@ -34,10 +34,11 @@ type SearchParams struct {
 }
 
 type SearchResult struct {
-	ProfileURL string
-	Name       string
-	Headline   string
-	Location   string
+	ProfileURL  string
+	Name        string
+	Headline    string
+	Location    string
+	Connectable bool // Whether the profile has a Connect button
 }
 
 type SearchController struct {
@@ -175,7 +176,7 @@ func (s *SearchController) extractPageResults(page *rod.Page) ([]SearchResult, e
 	s.timing.WaitBetween(1000, 2000)
 
 	var resultElements []*rod.Element
-	
+
 	// Try each selector
 	for _, sel := range S.SearchResultsPeople() {
 		s.logger.Debug().Str("selector", sel).Msg("trying search result selector")
@@ -302,10 +303,49 @@ func (s *SearchController) extractResultFromElement(el *rod.Element) SearchResul
 		}
 	}
 
+	// Check if profile is connectable (has Connect button in the result)
+	result.Connectable = s.hasConnectButton(el)
+
 	return result
 }
 
 var profileURLRegex = regexp.MustCompile(`/in/([^/?]+)`)
+
+func (s *SearchController) hasConnectButton(el *rod.Element) bool {
+	// Check for Connect button in search result
+	connectSelectors := []string{
+		"button[aria-label*='connect' i]",
+		"button[aria-label*='Connect']",
+		"button:has-text('Connect')",
+		"button span:has-text('Connect')",
+	}
+
+	for _, sel := range connectSelectors {
+		btn, err := el.Element(sel)
+		if err == nil && btn != nil {
+			text, _ := btn.Text()
+			if strings.Contains(strings.ToLower(text), "connect") {
+				return true
+			}
+		}
+	}
+
+	// Also check if there's a "Pending" or "Message" button (means not connectable)
+	pendingSelectors := []string{
+		"button[aria-label*='Pending']",
+		"button:has-text('Pending')",
+		"button:has-text('Message')",
+	}
+	for _, sel := range pendingSelectors {
+		btn, err := el.Element(sel)
+		if err == nil && btn != nil {
+			return false // Has Pending or Message, so not connectable
+		}
+	}
+
+	// Default to true if we can't determine (will be checked when visiting profile)
+	return true
+}
 
 func (s *SearchController) normalizeProfileURL(rawURL string) string {
 	matches := profileURLRegex.FindStringSubmatch(rawURL)

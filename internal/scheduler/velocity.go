@@ -120,11 +120,16 @@ func (v *VelocityController) GetRecommendedDelay(actionType string, workMinutesR
 	jitter := idealSpacingMinutes * 0.3
 	actualSpacing := idealSpacingMinutes + (jitter * (2*randFloat() - 1))
 
-	if actualSpacing < 1 {
-		actualSpacing = 1
+	// Cap at 10 seconds for testing/demo mode
+	if actualSpacing > 0.17 {
+		actualSpacing = 0.17 // ~10 seconds
 	}
 
-	return time.Duration(actualSpacing) * time.Minute
+	if actualSpacing < 0.08 {
+		actualSpacing = 0.08 // ~5 seconds
+	}
+
+	return time.Duration(actualSpacing * float64(time.Minute))
 }
 
 func randFloat() float64 {

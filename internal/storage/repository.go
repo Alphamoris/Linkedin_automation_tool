@@ -335,3 +335,17 @@ func (r *Repository) GetProfilesForFollowUp(daysAgo int) ([]*Profile, error) {
 	}
 	return profiles, rows.Err()
 }
+
+// CountProfiles returns the total count and count by connection status
+func (r *Repository) CountProfiles() (total int, pending int, connected int, err error) {
+	err = r.db.conn.QueryRow(`SELECT COUNT(*) FROM profiles`).Scan(&total)
+	if err != nil {
+		return
+	}
+	err = r.db.conn.QueryRow(`SELECT COUNT(*) FROM profiles WHERE connection_status = ?`, ConnectionStatusSent).Scan(&pending)
+	if err != nil {
+		return
+	}
+	err = r.db.conn.QueryRow(`SELECT COUNT(*) FROM profiles WHERE connection_status = ?`, ConnectionStatusAccepted).Scan(&connected)
+	return
+}

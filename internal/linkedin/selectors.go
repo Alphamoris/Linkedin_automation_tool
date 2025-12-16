@@ -60,9 +60,13 @@ func (s *Selectors) ProfileLink() []string {
 
 func (s *Selectors) ProfileName() []string {
 	return []string{
-		".pv-top-card--list li:first-child",
 		"h1.text-heading-xlarge",
+		".pv-top-card--list li:first-child",
 		".pv-text-details__left-panel h1",
+		"h1[class*='inline']",
+		"section.pv-top-card h1",
+		".artdeco-entity-lockup__title",
+		"[data-generated-suggestion-target] h1",
 	}
 }
 
@@ -128,11 +132,21 @@ func (s *Selectors) NoteTextarea() []string {
 
 func (s *Selectors) SendInviteButton() []string {
 	return []string{
+		// Primary send buttons in modal
 		"button[aria-label='Send invitation']",
+		"button[aria-label='Send without a note']",
 		"button[aria-label='Send now']",
 		"button[aria-label='Send']",
+		// Text-based matches for modal buttons
+		"div[role='dialog'] button:has-text('Send without a note')",
+		"div[role='dialog'] button:has-text('Send now')",
 		"div[role='dialog'] button:has-text('Send')",
+		// Primary action button in modal footer
 		".artdeco-modal__actionbar button.artdeco-button--primary",
+		"div[role='dialog'] button.artdeco-button--primary",
+		// Generic modal send button patterns
+		".send-invite button[type='submit']",
+		"form.send-invite button.artdeco-button--primary",
 	}
 }
 

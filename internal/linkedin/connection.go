@@ -71,8 +71,11 @@ func NewConnectionController(
 }
 
 func (c *ConnectionController) Connect(ctx context.Context, page *rod.Page, profileURL string, note string) error {
+	c.logger.Debug().Str("url", profileURL).Msg("starting connection request")
+
 	canPerform, _, err := c.velocity.CanPerformAction("connect")
 	if err != nil || !canPerform {
+		c.logger.Debug().Msg("daily limit reached")
 		return ErrDailyLimitReached
 	}
 
@@ -80,32 +83,47 @@ func (c *ConnectionController) Connect(ctx context.Context, page *rod.Page, prof
 		return ErrNoteTooLong
 	}
 
+	c.logger.Debug().Msg("visiting profile")
 	profileData, err := c.profile.Visit(ctx, page, profileURL)
 	if err != nil {
+		c.logger.Error().Err(err).Msg("failed to visit profile")
 		return fmt.Errorf("visit profile: %w", err)
 	}
+	c.logger.Debug().Str("name", profileData.Name).Bool("connected", profileData.Connected).Bool("pending", profileData.Pending).Msg("profile visited")
 
 	if profileData.Connected {
+		c.logger.Debug().Msg("already connected")
 		return ErrAlreadyConnected
 	}
 
 	if profileData.Pending {
+		c.logger.Debug().Msg("already pending")
 		return ErrAlreadyPending
 	}
 
 	c.timing.WaitBetween(1000, 2000)
 
+	c.logger.Debug().Msg("looking for connect button")
 	connectBtn, err := c.profile.GetConnectionButton(page)
 	if err != nil {
 		c.logger.Warn().Err(err).Msg("connect button not found")
 		return ErrConnectFailed
 	}
+	c.logger.Debug().Msg("connect button found, clicking")
 
 	if err := c.clickWithHumanization(page, connectBtn); err != nil {
 		return fmt.Errorf("click connect: %w", err)
 	}
 
-	c.timing.WaitBetween(500, 1000)
+	// Wait longer for modal to appear
+	c.timing.WaitBetween(1500, 2500)
+
+	// Wait for modal dialog to be visible
+	c.logger.Debug().Msg("waiting for connection modal")
+	modalCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	page.Context(modalCtx).MustElement("div[role='dialog']")
+	c.timing.WaitBetween(500, 800)
 
 	if note != "" {
 		if err := c.addConnectionNote(page, note, profileData); err != nil {
@@ -120,6 +138,12 @@ func (c *ConnectionController) Connect(ctx context.Context, page *rod.Page, prof
 
 	c.collector.RecordSuccess("connect")
 	c.velocity.RecordAction("connect")
+
+	// Increment daily stats for status tracking
+	dateStr := time.Now().Format("2006-01-02")
+	if err := c.repo.IncrementDailyStat(dateStr, "connections_sent"); err != nil {
+		c.logger.Warn().Err(err).Msg("failed to increment daily stat")
+	}
 
 	if profile, err := c.repo.GetProfileByURL(profileData.URL); err == nil && profile != nil {
 		if err := c.repo.UpdateProfileStatus(profile.ID, storage.ConnectionStatusSent); err != nil {
@@ -188,9 +212,23 @@ func (c *ConnectionController) personalizeNote(template string, data *ProfileDat
 }
 
 func (c *ConnectionController) sendConnectionRequest(page *rod.Page) error {
-	c.timing.WaitBetween(500, 1000)
+	c.timing.WaitBetween(800, 1500)
 
-	sendBtn, err := c.findElement(page, S.SendInviteButton())
+	c.logger.Debug().Msg("looking for send button in modal")
+
+	// Try multiple times with increasing wait
+	var sendBtn *rod.Element
+	var err error
+	for attempt := 0; attempt < 3; attempt++ {
+		sendBtn, err = c.findElement(page, S.SendInviteButton())
+		if err == nil && sendBtn != nil {
+			c.logger.Debug().Int("attempt", attempt+1).Msg("send button found")
+			break
+		}
+		c.logger.Debug().Int("attempt", attempt+1).Msg("send button not found, retrying")
+		c.timing.WaitBetween(1000, 1500)
+	}
+
 	if err != nil {
 		return fmt.Errorf("send button not found: %w", err)
 	}
